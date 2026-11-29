@@ -63,6 +63,30 @@ _COMMON_STAGE_DIRECTION_WORDS_ZH = {
     "欢呼",
     "音乐",
 }
+_PURE_UTTERANCE_ENGLISH = {
+    "ah",
+    "aha",
+    "ahh",
+    "ahhh",
+    "erm",
+    "er",
+    "hmm",
+    "hm",
+    "mm",
+    "mmm",
+    "mmhmm",
+    "oh",
+    "ooh",
+    "oohh",
+    "uh",
+    "uhh",
+    "uhhh",
+    "uhhuh",
+    "um",
+    "umm",
+    "ummm",
+}
+_PURE_UTTERANCE_ZH_RE = re.compile(r"^[啊嗯呃唔哦喔噢哎诶欸咦哼哈呵嘿啧嘘哇呀]+$")
 
 
 def new_task_id() -> str:
@@ -328,6 +352,30 @@ def sanitize_transcribed_text(value: str) -> str:
     if any(_is_meaningful_char(ch) for ch in text):
         return text
     return ""
+
+
+def is_pure_utterance_text(value: str) -> bool:
+    """判断字幕是否只包含语气词，不误删带有实际对白的句子。"""
+    text = unicodedata.normalize("NFKC", str(value or "")).strip().casefold()
+    if not text:
+        return False
+    compact = "".join(
+        char for char in text
+        if not char.isspace() and not unicodedata.category(char).startswith(("P", "S"))
+    )
+    if not compact:
+        return False
+    if _PURE_UTTERANCE_ZH_RE.fullmatch(compact):
+        return True
+    english_key = re.sub(r"[^a-z]+", "", compact)
+    return bool(english_key and english_key in _PURE_UTTERANCE_ENGLISH)
+
+
+def filter_pure_utterance_segments(
+    segments: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """返回移除纯语气字幕后的副本，保留原始时间戳和说话人信息。"""
+    return [dict(segment) for segment in segments if not is_pure_utterance_text(str(segment.get("text", "")))]
 
 
 def _is_balanced_non_speech_text(text: str) -> bool:
@@ -631,7 +679,10 @@ def parse_subtitle_timestamp(raw: str) -> float:
     return hours * 3600.0 + minutes * 60.0 + seconds
 
 
-def parse_timed_subtitle_segments(raw_text: str) -> List[Dict[str, Any]]:
+def parse_timed_subtitle_segments(
+    raw_text: str,
+    filter_pure_utterances: bool = False,
+) -> List[Dict[str, Any]]:
     text = raw_text.replace("\ufeff", "").replace("\r\n", "\n").replace("\r", "\n")
     blocks = re.split(r"\n\s*\n", text)
     segments: List[Dict[str, Any]] = []
@@ -670,7 +721,7 @@ def parse_timed_subtitle_segments(raw_text: str) -> List[Dict[str, Any]]:
             continue
         segments.append({"start": start_sec, "end": max(start_sec, end_sec), "text": cue_text})
 
-    return segments
+    return filter_pure_utterance_segments(segments) if filter_pure_utterances else segments
 
 
 def read_text_with_fallback(path: Path) -> str:
@@ -682,12 +733,15 @@ def read_text_with_fallback(path: Path) -> str:
     raise RuntimeError(f"无法读取文本文件编码: {path.name}")
 
 
-def extract_subtitle_source(path: Path) -> tuple[List[Dict[str, Any]], str]:
+def extract_subtitle_source(
+    path: Path,
+    filter_pure_utterances: bool = False,
+) -> tuple[List[Dict[str, Any]], str]:
     raw = read_text_with_fallback(path)
     ext = path.suffix.lower()
 
     if ext in {".srt", ".vtt"}:
-        segments = parse_timed_subtitle_segments(raw)
+        segments = parse_timed_subtitle_segments(raw, filter_pure_utterances=filter_pure_utterances)
         if segments:
             text = "\n".join(
                 str(seg.get("text", "")).strip()
@@ -702,6 +756,8 @@ def extract_subtitle_source(path: Path) -> tuple[List[Dict[str, Any]], str]:
             for line in raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
             if line.strip()
         ]
+        if filter_pure_utterances:
+            lines = [line for line in lines if not is_pure_utterance_text(line)]
         return [], "\n".join(lines).strip()
 
     return [], raw.strip()

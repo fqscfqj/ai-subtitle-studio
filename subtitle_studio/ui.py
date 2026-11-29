@@ -763,9 +763,14 @@ class MainWindow(QMainWindow):
         self.translation_keep_original_checkbox = QCheckBox("翻译后额外输出原文字幕（xxx.orig.srt）")
         self.allow_subtitle_import_checkbox = QCheckBox("允许导入字幕文件并翻译")
         self.allow_subtitle_import_checkbox.setChecked(True)
+        self.filter_pure_utterances_checkbox = QCheckBox("过滤纯语气字幕（如“嗯 / uh / hmm”）")
+        self.filter_pure_utterances_checkbox.setToolTip(
+            "仅移除整条字幕都是语气词的片段；包含实际对白的字幕不会被过滤。"
+        )
         output_body.addWidget(self.translation_bilingual_checkbox)
         output_body.addWidget(self.translation_keep_original_checkbox)
         output_body.addWidget(self.allow_subtitle_import_checkbox)
+        output_body.addWidget(self.filter_pure_utterances_checkbox)
         layout.addWidget(self.translation_output_card)
 
         self.translation_reasoning_card, reasoning_body = self._build_card(
@@ -1042,6 +1047,7 @@ class MainWindow(QMainWindow):
         self.translation_bilingual_checkbox.setChecked(settings.translation.bilingual_srt)
         self.translation_keep_original_checkbox.setChecked(settings.translation.keep_original_srt)
         self.allow_subtitle_import_checkbox.setChecked(settings.translation.allow_subtitle_import)
+        self.filter_pure_utterances_checkbox.setChecked(settings.translation.filter_pure_utterances)
         self.subtitle_translation_thread_spin.setValue(settings.translation.subtitle_translation_thread_count)
         self.translation_thinking_checkbox.setChecked(settings.translation.thinking_enabled)
         self.translation_reasoning_effort_combo.setCurrentText(settings.translation.reasoning_effort)
@@ -1095,6 +1101,7 @@ class MainWindow(QMainWindow):
         settings.translation.bilingual_srt = self.translation_bilingual_checkbox.isChecked()
         settings.translation.keep_original_srt = self.translation_keep_original_checkbox.isChecked()
         settings.translation.allow_subtitle_import = self.allow_subtitle_import_checkbox.isChecked()
+        settings.translation.filter_pure_utterances = self.filter_pure_utterances_checkbox.isChecked()
         settings.translation.subtitle_translation_thread_count = self.subtitle_translation_thread_spin.value()
         settings.translation.thinking_enabled = self.translation_thinking_checkbox.isChecked()
         settings.translation.reasoning_effort = self.translation_reasoning_effort_combo.currentData() or "high"
@@ -1151,6 +1158,7 @@ class MainWindow(QMainWindow):
         self.translation_bilingual_checkbox.setEnabled(enable_translation)
         self.translation_keep_original_checkbox.setEnabled(enable_translation)
         self.allow_subtitle_import_checkbox.setEnabled(enable_translation)
+        self.filter_pure_utterances_checkbox.setEnabled(enable_translation)
         self.subtitle_translation_thread_spin.setEnabled(enable_translation)
         self.translation_thinking_checkbox.setEnabled(enable_translation)
         self.translation_openai_base_input.setEnabled(use_openai)

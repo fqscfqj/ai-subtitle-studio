@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import unittest
 
-from subtitle_studio.utils import extract_segments, sanitize_transcribed_text
+from subtitle_studio.utils import (
+    extract_segments,
+    extract_subtitle_source,
+    is_pure_utterance_text,
+    sanitize_transcribed_text,
+)
 
 
 class SanitizeTranscribedTextTests(unittest.TestCase):
@@ -226,6 +231,35 @@ class SanitizeTranscribedTextTests(unittest.TestCase):
         self.assertAlmostEqual(segments[0]["words"][0]["end"], 0.5, places=3)
         self.assertEqual(segments[0]["words"][0]["text"], "Hello")
         self.assertEqual(segments[0]["words"][1]["text"], "world")
+
+
+class PureUtteranceFilterTests(unittest.TestCase):
+    def test_detects_chinese_and_english_pure_utterances(self) -> None:
+        for raw in ("嗯……", "啊啊", "[uh-huh]", "Hmm!", "M m."):
+            with self.subTest(raw=raw):
+                self.assertTrue(is_pure_utterance_text(raw))
+
+    def test_keeps_utterance_inside_real_dialogue(self) -> None:
+        for raw in ("嗯，我知道了。", "Uh, I know.", "Oh yes, that's right."):
+            with self.subTest(raw=raw):
+                self.assertFalse(is_pure_utterance_text(raw))
+
+    def test_extract_subtitle_source_can_filter_pure_utterances(self) -> None:
+        from pathlib import Path
+        import tempfile
+
+        raw = (
+            "1\n00:00:00,000 --> 00:00:00,500\n嗯\n\n"
+            "2\n00:00:00,500 --> 00:00:01,000\n嗯，我知道了。\n"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "sample.srt"
+            path.write_text(raw, encoding="utf-8")
+            segments, text = extract_subtitle_source(path, filter_pure_utterances=True)
+
+        self.assertEqual(len(segments), 1)
+        self.assertEqual(segments[0]["text"], "嗯，我知道了。")
+        self.assertEqual(text, "嗯，我知道了。")
 
 
 if __name__ == "__main__":

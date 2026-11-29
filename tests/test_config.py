@@ -100,6 +100,11 @@ class SettingsCompatibilityTests(unittest.TestCase):
         self.assertEqual(settings.vad.max_segment_seconds, 120)
         self.assertEqual(settings.vad.threshold, 0.65)
 
+    def test_pure_utterance_filter_roundtrips(self) -> None:
+        settings = deserialize_settings({"filter_pure_utterances": True})
+        self.assertTrue(settings.translation.filter_pure_utterances)
+        self.assertTrue(serialize_settings(settings)["filter_pure_utterances"])
+
     @patch("subtitle_studio.config.find_ffmpeg", return_value="C:/bundle/ffmpeg.exe")
     def test_has_ffmpeg_uses_runtime_detection(self, mock_find_ffmpeg) -> None:
         self.assertTrue(has_ffmpeg())

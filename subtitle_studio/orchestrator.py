@@ -157,7 +157,10 @@ class TaskRunner:
             raise RuntimeError("字幕导入任务需要启用翻译模式")
 
         report("Preparing", 20, "读取字幕文件")
-        original_segments, original_text = extract_subtitle_source(source_path)
+        original_segments, original_text = extract_subtitle_source(
+            source_path,
+            filter_pure_utterances=self.settings.translation.filter_pure_utterances,
+        )
         if original_segments:
             lines = [str(seg.get("text", "")).strip() for seg in original_segments if str(seg.get("text", "")).strip()]
         else:
