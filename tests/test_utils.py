@@ -235,12 +235,35 @@ class SanitizeTranscribedTextTests(unittest.TestCase):
 
 class PureUtteranceFilterTests(unittest.TestCase):
     def test_detects_chinese_and_english_pure_utterances(self) -> None:
-        for raw in ("嗯……", "啊啊", "[uh-huh]", "Hmm!", "M m."):
+        for raw in (
+            "嗯……",
+            "啊啊",
+            "[uh-huh]",
+            "Hmm!",
+            "M m.",
+            "Ye ah.",
+            "H mm.",
+            "Ha ha ha.",
+            "M m-m.",
+            "U h",
+            "哈哈。",
+            "嗯哼",
+            "呃",
+        ):
             with self.subTest(raw=raw):
                 self.assertTrue(is_pure_utterance_text(raw))
 
     def test_keeps_utterance_inside_real_dialogue(self) -> None:
-        for raw in ("嗯，我知道了。", "Uh, I know.", "Oh yes, that's right."):
+        for raw in (
+            "嗯，我知道了。",
+            "Uh, I know.",
+            "Oh yes, that's right.",
+            "Oh my god.",
+            "That's right.",
+            "No.",
+            "Yeah.",
+            "F u ck.",
+        ):
             with self.subTest(raw=raw):
                 self.assertFalse(is_pure_utterance_text(raw))
 

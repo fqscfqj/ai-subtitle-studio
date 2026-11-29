@@ -68,16 +68,24 @@ _PURE_UTTERANCE_ENGLISH = {
     "aha",
     "ahh",
     "ahhh",
+    "eh",
     "erm",
     "er",
+    "ha",
+    "haa",
+    "hah",
+    "heh",
     "hmm",
     "hm",
+    "huh",
     "mm",
     "mmm",
     "mmhmm",
     "oh",
     "ooh",
     "oohh",
+    "shh",
+    "tsk",
     "uh",
     "uhh",
     "uhhh",
@@ -85,7 +93,9 @@ _PURE_UTTERANCE_ENGLISH = {
     "um",
     "umm",
     "ummm",
+    "ye",
 }
+_PURE_UTTERANCE_ENGLISH_TOKEN_RE = re.compile(r"[a-z]+")
 _PURE_UTTERANCE_ZH_RE = re.compile(r"^[啊嗯呃唔哦喔噢哎诶欸咦哼哈呵嘿啧嘘哇呀]+$")
 
 
@@ -368,7 +378,16 @@ def is_pure_utterance_text(value: str) -> bool:
     if _PURE_UTTERANCE_ZH_RE.fullmatch(compact):
         return True
     english_key = re.sub(r"[^a-z]+", "", compact)
-    return bool(english_key and english_key in _PURE_UTTERANCE_ENGLISH)
+    if english_key in _PURE_UTTERANCE_ENGLISH:
+        return True
+    tokens = _PURE_UTTERANCE_ENGLISH_TOKEN_RE.findall(text)
+    remaining = _PURE_UTTERANCE_ENGLISH_TOKEN_RE.sub("", text)
+    if not tokens or any(
+        not char.isspace() and not unicodedata.category(char).startswith(("P", "S"))
+        for char in remaining
+    ):
+        return False
+    return all(token in _PURE_UTTERANCE_ENGLISH for token in tokens)
 
 
 def filter_pure_utterance_segments(
