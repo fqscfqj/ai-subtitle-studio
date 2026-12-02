@@ -44,6 +44,7 @@ class TranslationSettings:
     bilingual_srt: bool = True
     keep_original_srt: bool = False
     allow_subtitle_import: bool = True
+    filter_pure_utterances: bool = False
     subtitle_translation_thread_count: int = 3
     thinking_enabled: bool = False
     reasoning_effort: str = "high"
@@ -168,4 +169,3 @@ class SegmentationProvider(Protocol):
         cancel_event: Event,
     ) -> list[tuple[int, int]]:
         ...
-

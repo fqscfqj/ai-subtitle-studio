@@ -142,6 +142,7 @@ def serialize_settings(settings: AppSettings) -> Dict[str, Any]:
         "translation_bilingual": settings.translation.bilingual_srt,
         "translation_keep_original_srt": settings.translation.keep_original_srt,
         "allow_subtitle_import": settings.translation.allow_subtitle_import,
+        "filter_pure_utterances": settings.translation.filter_pure_utterances,
         "subtitle_translation_thread_count": settings.translation.subtitle_translation_thread_count,
         "translation_openai_base": settings.translation.openai_base_url,
         "translation_openai_key": settings.translation.openai_api_key,
@@ -256,6 +257,10 @@ def deserialize_settings(data: Dict[str, Any]) -> AppSettings:
     settings.translation.allow_subtitle_import = _safe_bool(
         data.get("allow_subtitle_import"),
         settings.translation.allow_subtitle_import,
+    )
+    settings.translation.filter_pure_utterances = _safe_bool(
+        data.get("filter_pure_utterances"),
+        settings.translation.filter_pure_utterances,
     )
     settings.translation.subtitle_translation_thread_count = _safe_int(
         data.get("subtitle_translation_thread_count"),

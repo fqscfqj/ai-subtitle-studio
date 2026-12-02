@@ -31,6 +31,7 @@ from .utils import (
     collect_word_tokens,
     detect_language_code,
     extract_subtitle_source,
+    filter_pure_utterance_segments,
     infer_language_code_from_filename,
     join_word_tokens,
     normalize_language_code,
@@ -95,6 +96,12 @@ class TaskRunner:
                 report("Transcribing", 82, "正在执行智能分段")
                 result = self._apply_intelligent_segmentation(result, cancel_event)
 
+            if (
+                self.settings.translation.mode != "none"
+                and self.settings.translation.filter_pure_utterances
+            ):
+                result = self._apply_pure_utterance_filter(result)
+
             report("Writing", 85, "正在生成转写文件")
             if cancel_event.is_set():
                 raise TaskCancelled("写入前已取消")
@@ -157,7 +164,10 @@ class TaskRunner:
             raise RuntimeError("字幕导入任务需要启用翻译模式")
 
         report("Preparing", 20, "读取字幕文件")
-        original_segments, original_text = extract_subtitle_source(source_path)
+        original_segments, original_text = extract_subtitle_source(
+            source_path,
+            filter_pure_utterances=self.settings.translation.filter_pure_utterances,
+        )
         if original_segments:
             lines = [str(seg.get("text", "")).strip() for seg in original_segments if str(seg.get("text", "")).strip()]
         else:
@@ -374,6 +384,26 @@ class TaskRunner:
             text=updated_payload["text"],
             segments=rebuilt_segments,
             language=result.language or detect_language_code(updated_payload),
+            raw_payload=updated_payload,
+        )
+
+    def _apply_pure_utterance_filter(self, result: TranscriptionResult) -> TranscriptionResult:
+        filtered_segments = filter_pure_utterance_segments(result.segments)
+        if len(filtered_segments) == len(result.segments):
+            return result
+
+        filtered_text = "\n".join(
+            str(segment.get("text", "")).strip()
+            for segment in filtered_segments
+            if str(segment.get("text", "")).strip()
+        ).strip()
+        updated_payload = dict(result.raw_payload)
+        updated_payload["segments"] = filtered_segments
+        updated_payload["text"] = filtered_text
+        return TranscriptionResult(
+            text=filtered_text,
+            segments=filtered_segments,
+            language=result.language,
             raw_payload=updated_payload,
         )
 
