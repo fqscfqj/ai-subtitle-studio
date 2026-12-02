@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QKeySequence, QShortcut, QWheelEvent
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
+    QShortcut,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -137,6 +144,7 @@ class DropFrame(QFrame):
         self.setProperty("dragActive", False)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("点击选择文件，或直接拖拽文件 / 文件夹到这里")
+        self._suppress_click = False
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(22, 12, 22, 12)
@@ -164,14 +172,20 @@ class DropFrame(QFrame):
         layout.addWidget(self._icon_label)
         layout.addLayout(text_layout, 1)
 
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+    def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
+            self._suppress_click = False
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and not self._suppress_click:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
+            self._suppress_click = True
             self._set_hover(True)
         else:
             event.ignore()
@@ -267,8 +281,10 @@ class MainWindow(QMainWindow):
         root_layout.setSpacing(12)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_task_page(), "任务")
-        self.tabs.addTab(self._build_settings_page(), "设置")
+        self.task_page = self._build_task_page()
+        self.settings_page = self._build_settings_page()
+        self.tabs.addTab(self.task_page, "任务")
+        self.tabs.addTab(self.settings_page, "设置")
         root_layout.addWidget(self.tabs)
         self.setCentralWidget(root)
 
@@ -278,7 +294,12 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+R"), self, self._retry_selected)
         QShortcut(QKeySequence("Ctrl+O"), self, self.on_add_file)
         QShortcut(QKeySequence("Ctrl+Shift+O"), self, self.on_add_folder)
-        QShortcut(QKeySequence("Ctrl+S"), self, self.on_save_settings)
+        self.save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self, self.on_save_settings)
+        self.save_shortcut.setEnabled(False)
+        self.tabs.currentChanged.connect(self._update_save_shortcut)
+
+    def _update_save_shortcut(self) -> None:
+        self.save_shortcut.setEnabled(self.tabs.currentWidget() is self.settings_page)
 
     def _build_task_page(self) -> QWidget:
         page = QWidget()
@@ -502,7 +523,9 @@ class MainWindow(QMainWindow):
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(0, 0, 0, 0)
-        footer_layout.addWidget(self._field_label("修改后点击保存生效（Ctrl+S）"))
+        footer_hint = QLabel("修改后点击保存生效（Ctrl+S）")
+        footer_hint.setObjectName("mutedLabel")
+        footer_layout.addWidget(footer_hint)
         footer_layout.addStretch(1)
         self.save_settings_btn = QPushButton("保存设置")
         self.save_settings_btn.setObjectName("primaryBtn")
@@ -791,6 +814,7 @@ class MainWindow(QMainWindow):
         self.translation_mode_combo.addItem("不翻译", "none")
         self.translation_mode_combo.addItem("OpenAI 兼容 API 翻译", "openai")
         self.translation_mode_combo.currentIndexChanged.connect(self.on_translation_mode_changed)
+        # 隐藏的数据载体：界面由下方模式按钮驱动，仅用它保存当前选择
         self.translation_mode_combo.hide()
 
         mode_card, mode_body = self._build_card("翻译模式")
@@ -917,6 +941,7 @@ class MainWindow(QMainWindow):
         self.output_mode_combo.addItem("输出到原文件目录", "source")
         self.output_mode_combo.addItem("输出到指定目录", "custom")
         self.output_mode_combo.currentIndexChanged.connect(self.on_output_mode_changed)
+        # 隐藏的数据载体：界面由下方模式按钮驱动，仅用它保存当前选择
         self.output_mode_combo.hide()
 
         location_card, location_body = self._build_card("输出位置")
@@ -1550,31 +1575,31 @@ class MainWindow(QMainWindow):
             menu.addSeparator()
             menu.addAction("删除所选", self.on_remove_selected)
 
+    def _column_index(self, title: str, fallback: int) -> int:
+        for column in range(self.task_table.columnCount()):
+            header_item = self.task_table.horizontalHeaderItem(column)
+            if header_item and header_item.text() == title:
+                return column
+        return fallback
+
     def _on_task_double_clicked(self, item: QTableWidgetItem) -> None:
         row = item.row()
-        output_item = self.task_table.item(row, 4)
+        output_column = self._column_index("输出文件", fallback=4)
+        output_item = self.task_table.item(row, output_column)
         if output_item:
             first_output = output_item.text().split(" | ")[0].strip()
             if first_output and first_output != "-":
-                path = Path(first_output)
-                self._open_in_file_manager(path.parent if path.suffix else path)
+                target = Path(first_output)
+                self._open_in_file_manager(target if target.is_dir() else target.parent)
                 return
-        source_item = self.task_table.item(row, 0)
+        source_column = self._column_index("来源文件", fallback=0)
+        source_item = self.task_table.item(row, source_column)
         if source_item:
             self._open_in_file_manager(Path(source_item.text()).parent)
 
     @staticmethod
     def _open_in_file_manager(folder: Path) -> None:
-        if sys.platform.startswith("win"):
-            os.startfile(str(folder))  # type: ignore[attr-defined]
-        elif sys.platform == "darwin":
-            import subprocess
-
-            subprocess.Popen(["open", str(folder)])
-        else:
-            import subprocess
-
-            subprocess.Popen(["xdg-open", str(folder)])
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _on_table_reorder(self) -> None:
         ordered: List[str] = []

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from subtitle_studio.utils import (
     extract_segments,
@@ -253,6 +255,11 @@ class PureUtteranceFilterTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertTrue(is_pure_utterance_text(raw))
 
+    def test_keeps_number_with_unit(self) -> None:
+        for raw in ("5 mm", "10 mm.", "3 um", "5mm", "2 m"):
+            with self.subTest(raw=raw):
+                self.assertFalse(is_pure_utterance_text(raw))
+
     def test_keeps_utterance_inside_real_dialogue(self) -> None:
         for raw in (
             "嗯，我知道了。",
@@ -268,9 +275,6 @@ class PureUtteranceFilterTests(unittest.TestCase):
                 self.assertFalse(is_pure_utterance_text(raw))
 
     def test_extract_subtitle_source_can_filter_pure_utterances(self) -> None:
-        from pathlib import Path
-        import tempfile
-
         raw = (
             "1\n00:00:00,000 --> 00:00:00,500\n嗯\n\n"
             "2\n00:00:00,500 --> 00:00:01,000\n嗯，我知道了。\n"
@@ -283,6 +287,17 @@ class PureUtteranceFilterTests(unittest.TestCase):
         self.assertEqual(len(segments), 1)
         self.assertEqual(segments[0]["text"], "嗯，我知道了。")
         self.assertEqual(text, "嗯，我知道了。")
+
+    def test_extract_subtitle_source_filters_txt_lines(self) -> None:
+        raw = "嗯\n嗯，我知道了。\nHmm...\nThis is fine.\n"
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "sample.txt"
+            path.write_text(raw, encoding="utf-8")
+            _, filtered_text = extract_subtitle_source(path, filter_pure_utterances=True)
+            _, original_text = extract_subtitle_source(path, filter_pure_utterances=False)
+
+        self.assertEqual(filtered_text, "嗯，我知道了。\nThis is fine.")
+        self.assertEqual(len(original_text.splitlines()), 4)
 
 
 if __name__ == "__main__":

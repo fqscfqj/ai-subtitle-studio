@@ -378,7 +378,7 @@ def is_pure_utterance_text(value: str) -> bool:
     if _PURE_UTTERANCE_ZH_RE.fullmatch(compact):
         return True
     english_key = re.sub(r"[^a-z]+", "", compact)
-    if english_key in _PURE_UTTERANCE_ENGLISH:
+    if not any(char.isdigit() for char in compact) and english_key in _PURE_UTTERANCE_ENGLISH:
         return True
     tokens = _PURE_UTTERANCE_ENGLISH_TOKEN_RE.findall(text)
     remaining = _PURE_UTTERANCE_ENGLISH_TOKEN_RE.sub("", text)

@@ -105,6 +105,15 @@ class SettingsCompatibilityTests(unittest.TestCase):
         self.assertTrue(settings.translation.filter_pure_utterances)
         self.assertTrue(serialize_settings(settings)["filter_pure_utterances"])
 
+    def test_pure_utterance_filter_defaults_false_for_legacy_settings(self) -> None:
+        settings = deserialize_settings({})
+        self.assertFalse(settings.translation.filter_pure_utterances)
+        self.assertFalse(serialize_settings(settings)["filter_pure_utterances"])
+
+    def test_pure_utterance_filter_rejects_unexpected_values(self) -> None:
+        settings = deserialize_settings({"filter_pure_utterances": "true"})
+        self.assertFalse(settings.translation.filter_pure_utterances)
+
     @patch("subtitle_studio.config.find_ffmpeg", return_value="C:/bundle/ffmpeg.exe")
     def test_has_ffmpeg_uses_runtime_detection(self, mock_find_ffmpeg) -> None:
         self.assertTrue(has_ffmpeg())
