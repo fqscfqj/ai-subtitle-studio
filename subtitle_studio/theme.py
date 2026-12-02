@@ -162,7 +162,8 @@ class ThemeManager:
         QFrame#logCard,
         QFrame#dropFrame,
         QListWidget#settingsNav,
-        QFrame#taskToolbarCard {{
+        QFrame#taskToolbarCard,
+        QFrame#statsCard {{
             background: {p.card_bg};
             border: 1px solid {p.border};
             border-radius: 16px;
@@ -177,7 +178,7 @@ class ThemeManager:
         QFrame#dropFrame {{
             border: 2px dashed {p.border_strong};
             background: {p.card_bg_alt};
-            min-height: 124px;
+            min-height: 84px;
         }}
 
         QFrame#dropFrame[dragActive="true"] {{
@@ -185,15 +186,33 @@ class ThemeManager:
             background: {p.accent_soft};
         }}
 
+        QFrame#toolbarSeparator {{
+            background: {p.border};
+            border: none;
+        }}
+
+        QSplitter#taskSplitter::handle {{
+            background: transparent;
+        }}
+
+        QSplitter#taskSplitter::handle:vertical {{
+            height: 10px;
+        }}
+
+        QSplitter#taskSplitter::handle:vertical:hover {{
+            background: {p.accent_soft};
+            border-radius: 5px;
+        }}
+
         QLabel#dropIconLabel {{
-            font-size: 32px;
+            font-size: 26px;
             font-weight: 700;
             color: {p.accent};
             background: transparent;
         }}
 
         QLabel#dropTitleLabel {{
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 700;
             color: {p.text_primary};
             background: transparent;
@@ -413,6 +432,16 @@ class ThemeManager:
             padding: 8px 8px;
         }}
 
+        QTableWidget::item:selected {{
+            background: {p.selection_bg};
+            color: {p.text_primary};
+        }}
+
+        QPlainTextEdit#logText {{
+            font-family: "Cascadia Mono", "Consolas", monospace;
+            font-size: 12px;
+        }}
+
         QHeaderView::section {{
             background: {p.card_bg_alt};
             color: {p.text_secondary};
@@ -485,5 +514,54 @@ class ThemeManager:
 
         QMenu::item:selected {{
             background: {p.selection_bg};
+        }}
+
+        QToolTip {{
+            background: {p.menu_bg};
+            color: {p.text_primary};
+            border: 1px solid {p.border};
+            padding: 4px 8px;
+        }}
+
+        QScrollBar:vertical {{
+            background: transparent;
+            width: 10px;
+            margin: 2px 1px;
+        }}
+
+        QScrollBar::handle:vertical {{
+            background: {p.border_strong};
+            border-radius: 4px;
+            min-height: 28px;
+        }}
+
+        QScrollBar::handle:vertical:hover {{
+            background: {p.text_muted};
+        }}
+
+        QScrollBar:horizontal {{
+            background: transparent;
+            height: 10px;
+            margin: 1px 2px;
+        }}
+
+        QScrollBar::handle:horizontal {{
+            background: {p.border_strong};
+            border-radius: 4px;
+            min-width: 28px;
+        }}
+
+        QScrollBar::handle:horizontal:hover {{
+            background: {p.text_muted};
+        }}
+
+        QScrollBar::add-line, QScrollBar::sub-line {{
+            width: 0;
+            height: 0;
+            background: transparent;
+        }}
+
+        QScrollBar::add-page, QScrollBar::sub-page {{
+            background: transparent;
         }}
         """

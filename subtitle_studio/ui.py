@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -68,6 +69,13 @@ def refresh_widget_style(widget: QWidget) -> None:
     widget.style().unpolish(widget)
     widget.style().polish(widget)
     widget.update()
+
+
+def vertical_separator() -> QFrame:
+    line = QFrame()
+    line.setObjectName("toolbarSeparator")
+    line.setFixedWidth(1)
+    return line
 
 
 def is_valid_language_code(value: str) -> bool:
@@ -117,37 +125,49 @@ class ModePillButton(QPushButton):
 
 
 class DropFrame(QFrame):
-    """拖拽区域，支持 hover 高亮。"""
+    """拖拽区域，支持 hover 高亮与点击选择文件。"""
 
     files_dropped = Signal(list)
+    clicked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.setAcceptDrops(True)
         self.setObjectName("dropFrame")
         self.setProperty("dragActive", False)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("点击选择文件，或直接拖拽文件 / 文件夹到这里")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 18, 18, 18)
-        layout.setSpacing(4)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(22, 12, 22, 12)
+        layout.setSpacing(16)
 
         self._icon_label = QLabel("⤴")
         self._icon_label.setObjectName("dropIconLabel")
         self._icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._icon_label.setFixedWidth(40)
 
-        self._title_label = QLabel("拖拽视频 / 音频 / 字幕文件到这里")
+        text_layout = QVBoxLayout()
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(2)
+
+        self._title_label = QLabel("拖拽视频 / 音频 / 字幕文件到这里，或点击选择")
         self._title_label.setObjectName("dropTitleLabel")
-        self._title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self._hint_label = QLabel("也支持整个文件夹，程序会自动递归识别可处理文件")
+        self._hint_label = QLabel("支持整个文件夹递归识别；快捷键 Ctrl+O 添加文件、Ctrl+Shift+O 添加文件夹")
         self._hint_label.setObjectName("dropHintLabel")
-        self._hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._hint_label.setWordWrap(True)
 
+        text_layout.addWidget(self._title_label)
+        text_layout.addWidget(self._hint_label)
+
         layout.addWidget(self._icon_label)
-        layout.addWidget(self._title_label)
-        layout.addWidget(self._hint_label)
+        layout.addLayout(text_layout, 1)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
         if event.mimeData().hasUrls():
@@ -218,7 +238,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setObjectName("mainWindow")
         self.setWindowTitle("Subtitle Studio 字幕工作台")
-        self.resize(1320, 900)
+        self.resize(1360, 900)
+        self.setMinimumSize(1080, 720)
         self._palette: ThemePalette = ThemeManager.palette("light")
         self._button_groups: list[QButtonGroup] = []
 
@@ -255,88 +276,92 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self, self.on_start)
         QShortcut(QKeySequence("Escape"), self, self.on_stop)
         QShortcut(QKeySequence("Ctrl+R"), self, self._retry_selected)
+        QShortcut(QKeySequence("Ctrl+O"), self, self.on_add_file)
+        QShortcut(QKeySequence("Ctrl+Shift+O"), self, self.on_add_folder)
+        QShortcut(QKeySequence("Ctrl+S"), self, self.on_save_settings)
 
     def _build_task_page(self) -> QWidget:
         page = QWidget()
         page.setObjectName("taskPage")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
         self.drop_frame = DropFrame()
         self.drop_frame.files_dropped.connect(self.on_drop_paths)
+        self.drop_frame.clicked.connect(self.on_add_file)
         layout.addWidget(self.drop_frame)
 
         toolbar_card = QFrame()
         toolbar_card.setObjectName("taskToolbarCard")
         btn_layout = QHBoxLayout(toolbar_card)
-        btn_layout.setContentsMargins(14, 12, 14, 12)
-        btn_layout.setSpacing(6)
+        btn_layout.setContentsMargins(12, 10, 12, 10)
+        btn_layout.setSpacing(8)
 
         self.add_file_btn = QPushButton("添加文件")
         self.add_file_btn.setObjectName("secondaryBtn")
+        self.add_file_btn.setToolTip("添加媒体或字幕文件（Ctrl+O）")
         self.add_file_btn.clicked.connect(self.on_add_file)
         self.add_folder_btn = QPushButton("添加文件夹")
         self.add_folder_btn.setObjectName("secondaryBtn")
+        self.add_folder_btn.setToolTip("递归添加文件夹内所有支持的文件（Ctrl+Shift+O）")
         self.add_folder_btn.clicked.connect(self.on_add_folder)
         self.remove_btn = QPushButton("删除所选")
-        self.remove_btn.setObjectName("dangerBtn")
+        self.remove_btn.setObjectName("secondaryBtn")
+        self.remove_btn.setToolTip("删除所选任务行（Delete）")
         self.remove_btn.clicked.connect(self.on_remove_selected)
         self.clear_btn = QPushButton("清空列表")
-        self.clear_btn.setObjectName("dangerBtn")
+        self.clear_btn.setObjectName("secondaryBtn")
+        self.clear_btn.setToolTip("清空所有任务行")
         self.clear_btn.clicked.connect(self.on_clear_all)
-
-        btn_layout.addWidget(self.add_file_btn)
-        btn_layout.addWidget(self.add_folder_btn)
-        btn_layout.addWidget(self.remove_btn)
-        btn_layout.addWidget(self.clear_btn)
-        btn_layout.addStretch(1)
 
         self.start_btn = QPushButton("▶ 开始")
         self.start_btn.setObjectName("primaryBtn")
+        self.start_btn.setToolTip("开始执行排队任务（F5）")
         self.start_btn.clicked.connect(self.on_start)
         self.stop_btn = QPushButton("⏹ 停止")
         self.stop_btn.setObjectName("dangerBtn")
+        self.stop_btn.setToolTip("停止当前批次（Esc）")
         self.stop_btn.clicked.connect(self.on_stop)
         self.stop_btn.setEnabled(False)
         self.pause_btn = QPushButton("⏸ 暂停")
         self.pause_btn.setObjectName("warningBtn")
+        self.pause_btn.setToolTip("暂停所选任务")
         self.pause_btn.clicked.connect(self._pause_selected)
         self.pause_btn.setEnabled(False)
         self.resume_btn = QPushButton("▶ 恢复")
         self.resume_btn.setObjectName("primaryBtn")
+        self.resume_btn.setToolTip("恢复所选任务")
         self.resume_btn.clicked.connect(self._resume_selected)
         self.resume_btn.setEnabled(False)
         self.retry_btn = QPushButton("↻ 重试")
         self.retry_btn.setObjectName("secondaryBtn")
+        self.retry_btn.setToolTip("将失败任务重新排队（Ctrl+R）")
         self.retry_btn.clicked.connect(self._retry_selected)
         self.open_output_btn = QPushButton("打开输出目录")
         self.open_output_btn.setObjectName("secondaryBtn")
+        self.open_output_btn.setToolTip("在文件管理器中打开输出目录")
         self.open_output_btn.clicked.connect(self.on_open_output_dir)
 
+        btn_layout.addWidget(self.add_file_btn)
+        btn_layout.addWidget(self.add_folder_btn)
+        btn_layout.addWidget(vertical_separator())
+        btn_layout.addWidget(self.remove_btn)
+        btn_layout.addWidget(self.clear_btn)
+        btn_layout.addStretch(1)
         btn_layout.addWidget(self.start_btn)
         btn_layout.addWidget(self.stop_btn)
         btn_layout.addWidget(self.pause_btn)
         btn_layout.addWidget(self.resume_btn)
         btn_layout.addWidget(self.retry_btn)
+        btn_layout.addWidget(vertical_separator())
         btn_layout.addWidget(self.open_output_btn)
         layout.addWidget(toolbar_card)
 
         self.task_table = TaskTableWidget()
         self.task_table.reorder_requested.connect(self._on_table_reorder)
-        layout.addWidget(self.task_table, 1)
-
-        self.total_progress = QProgressBar()
-        self.total_progress.setObjectName("totalProgress")
-        self.total_progress.setRange(0, 100)
-        self.total_progress.setValue(0)
-        self.total_progress.setTextVisible(False)
-        self.summary_label = QLabel("暂无任务")
-        self.summary_label.setObjectName("summaryLabel")
-        self.summary_label.setProperty("summaryState", "idle")
-        refresh_widget_style(self.summary_label)
-        layout.addWidget(self.total_progress)
-        layout.addWidget(self.summary_label)
+        self.task_table.itemDoubleClicked.connect(self._on_task_double_clicked)
+        self.task_table.setToolTip("双击任意行可在文件管理器中打开该任务的输出目录")
 
         log_card = QFrame()
         log_card.setObjectName("logCard")
@@ -363,12 +388,48 @@ class MainWindow(QMainWindow):
         self.log_text = QPlainTextEdit()
         self.log_text.setObjectName("logText")
         self.log_text.setReadOnly(True)
-        self.log_text.setFixedHeight(160)
+        self.log_text.setMinimumHeight(88)
         self.log_text.setPlaceholderText("运行中的任务进度、告警和错误会显示在这里")
 
         log_layout.addWidget(log_header)
-        log_layout.addWidget(self.log_text)
-        layout.addWidget(log_card)
+        log_layout.addWidget(self.log_text, 1)
+
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setObjectName("taskSplitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(self.task_table)
+        splitter.addWidget(log_card)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([480, 190])
+        layout.addWidget(splitter, 1)
+
+        stats_card = QFrame()
+        stats_card.setObjectName("statsCard")
+        stats_layout = QHBoxLayout(stats_card)
+        stats_layout.setContentsMargins(14, 9, 14, 9)
+        stats_layout.setSpacing(12)
+
+        self.summary_label = QLabel("暂无任务")
+        self.summary_label.setObjectName("summaryLabel")
+        self.summary_label.setProperty("summaryState", "idle")
+        refresh_widget_style(self.summary_label)
+
+        total_label = QLabel("总进度")
+        total_label.setObjectName("mutedLabel")
+
+        self.total_progress = QProgressBar()
+        self.total_progress.setObjectName("totalProgress")
+        self.total_progress.setRange(0, 100)
+        self.total_progress.setValue(0)
+        self.total_progress.setTextVisible(False)
+        self.total_progress.setFixedWidth(220)
+
+        stats_layout.addWidget(self.summary_label)
+        stats_layout.addStretch(1)
+        stats_layout.addWidget(total_label)
+        stats_layout.addWidget(self.total_progress)
+        layout.addWidget(stats_card)
         return page
 
     def _build_settings_page(self) -> QWidget:
@@ -417,7 +478,7 @@ class MainWindow(QMainWindow):
 
         self.settings_nav = QListWidget()
         self.settings_nav.setObjectName("settingsNav")
-        self.settings_nav.setFixedWidth(180)
+        self.settings_nav.setFixedWidth(176)
         self.settings_nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.settings_nav.setSpacing(4)
 
@@ -425,6 +486,7 @@ class MainWindow(QMainWindow):
             self.settings_nav.addItem(QListWidgetItem(title))
 
         self.settings_stack = QStackedWidget()
+        self.settings_stack.setMaximumWidth(880)
         self.settings_stack.addWidget(self._wrap_settings_panel(self._build_transcription_panel()))
         self.settings_stack.addWidget(self._wrap_settings_panel(self._build_translation_panel()))
         self.settings_stack.addWidget(self._wrap_settings_panel(self._build_output_panel()))
@@ -440,9 +502,11 @@ class MainWindow(QMainWindow):
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(0, 0, 0, 0)
+        footer_layout.addWidget(self._field_label("修改后点击保存生效（Ctrl+S）"))
         footer_layout.addStretch(1)
         self.save_settings_btn = QPushButton("保存设置")
         self.save_settings_btn.setObjectName("primaryBtn")
+        self.save_settings_btn.setToolTip("保存当前设置（Ctrl+S）")
         self.save_settings_btn.clicked.connect(self.on_save_settings)
         footer_layout.addWidget(self.save_settings_btn)
         outer_layout.addWidget(footer)
@@ -497,7 +561,8 @@ class MainWindow(QMainWindow):
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(12)
+        grid.setVerticalSpacing(10)
+        grid.setColumnMinimumWidth(0, 112)
         grid.setColumnStretch(1, 1)
         return grid
 
@@ -726,6 +791,7 @@ class MainWindow(QMainWindow):
         self.translation_mode_combo.addItem("不翻译", "none")
         self.translation_mode_combo.addItem("OpenAI 兼容 API 翻译", "openai")
         self.translation_mode_combo.currentIndexChanged.connect(self.on_translation_mode_changed)
+        self.translation_mode_combo.hide()
 
         mode_card, mode_body = self._build_card("翻译模式")
         mode_buttons, self.translation_mode_buttons = self._build_choice_buttons(
@@ -851,6 +917,7 @@ class MainWindow(QMainWindow):
         self.output_mode_combo.addItem("输出到原文件目录", "source")
         self.output_mode_combo.addItem("输出到指定目录", "custom")
         self.output_mode_combo.currentIndexChanged.connect(self.on_output_mode_changed)
+        self.output_mode_combo.hide()
 
         location_card, location_body = self._build_card("输出位置")
         location_buttons, self.output_mode_buttons = self._build_choice_buttons(
@@ -1483,6 +1550,32 @@ class MainWindow(QMainWindow):
             menu.addSeparator()
             menu.addAction("删除所选", self.on_remove_selected)
 
+    def _on_task_double_clicked(self, item: QTableWidgetItem) -> None:
+        row = item.row()
+        output_item = self.task_table.item(row, 4)
+        if output_item:
+            first_output = output_item.text().split(" | ")[0].strip()
+            if first_output and first_output != "-":
+                path = Path(first_output)
+                self._open_in_file_manager(path.parent if path.suffix else path)
+                return
+        source_item = self.task_table.item(row, 0)
+        if source_item:
+            self._open_in_file_manager(Path(source_item.text()).parent)
+
+    @staticmethod
+    def _open_in_file_manager(folder: Path) -> None:
+        if sys.platform.startswith("win"):
+            os.startfile(str(folder))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            import subprocess
+
+            subprocess.Popen(["open", str(folder)])
+        else:
+            import subprocess
+
+            subprocess.Popen(["xdg-open", str(folder)])
+
     def _on_table_reorder(self) -> None:
         ordered: List[str] = []
         for row in range(self.task_table.rowCount()):
@@ -1619,16 +1712,7 @@ class MainWindow(QMainWindow):
             folder = Path(self.output_dir_input.text().strip() or str(Path.cwd() / "subtitles"))
             folder.mkdir(parents=True, exist_ok=True)
 
-        if sys.platform.startswith("win"):
-            os.startfile(str(folder))  # type: ignore[attr-defined]
-        elif sys.platform == "darwin":
-            import subprocess
-
-            subprocess.Popen(["open", str(folder)])
-        else:
-            import subprocess
-
-            subprocess.Popen(["xdg-open", str(folder)])
+        self._open_in_file_manager(folder)
 
     def _validate_settings(self) -> AppSettings:
         settings = self.collect_settings_from_ui()
